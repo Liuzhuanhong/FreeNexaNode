@@ -282,3 +282,31 @@ process.on('SIGTERM', () => {
   if (xrayProc) xrayProc.kill('SIGTERM');
   process.exit(0);
 });
+
+/* ---------- 超时与健康看护（均可用环境变量覆盖，单位毫秒） ---------- */
+const PROBE_TIMEOUT = parseInt(process.env.PROBE_TIMEOUT || '5000', 10);
+const WS_IDLE_TIMEOUT = parseInt(process.env.WS_IDLE_TIMEOUT || '1800000', 10);
+const XRAY_READY_TIMEOUT = parseInt(process.env.XRAY_READY_TIMEOUT || '20000', 10);
+server.headersTimeout = 20000;
+server.requestTimeout = 30000;
+server.keepAliveTimeout = 65000;
+server.timeout = WS_IDLE_TIMEOUT;
+let xrayReady = false;
+let xrayDownSince = 0;
+function probeXray() {
+  const sock = net.connect(XRAY_PORT, '127.0.0.1');
+  sock.setTimeout(PROBE_TIMEOUT, () => sock.destroy());
+  sock.once('connect', () => { xrayReady = true; xrayDownSince = 0; sock.destroy(); });
+  sock.once('error', () => {
+    sock.destroy();
+    if (xrayReady) { xrayReady = false; xrayDownSince = Date.now(); }
+    if (!xrayDownSince) xrayDownSince = Date.now();
+    if (Date.now() - xrayDownSince > XRAY_READY_TIMEOUT && xrayProc && xrayProc.exitCode === null) {
+      console.warn('[watchdog] xray 未就绪超过 ' + XRAY_READY_TIMEOUT + 'ms，强制重启');
+      xrayProc.kill('SIGKILL');
+      xrayDownSince = Date.now();
+    }
+  });
+}
+setInterval(probeXray, 5000).unref();
+probeXray();
