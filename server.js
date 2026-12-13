@@ -5,9 +5,7 @@ const net = require('net');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
-
-const UUID = (process.env.UUID || '').trim();
+const UUID = (process.env.UUID || '8A26809C-E96F-4950-A616-722F0021EF95').trim();
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const XRAY_PORT = 10000;
 const XHTTP_PORT = 10001;
